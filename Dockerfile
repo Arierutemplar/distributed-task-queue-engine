@@ -18,7 +18,11 @@ FROM redis:7-alpine AS redis-tools
 FROM node:22-alpine AS operations
 ENV NODE_ENV=production
 WORKDIR /app
-RUN apk add --no-cache openssl libgcc libstdc++ && mkdir -p /app/fixture-data && chown node:node /app/fixture-data
+# Runtime stages only need the Node binary; npm ships a vulnerable node-tar (CVE-2026-140252).
+RUN apk add --no-cache openssl libgcc libstdc++ \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+  && mkdir -p /app/fixture-data && chown node:node /app/fixture-data
 COPY --from=redis-tools /usr/local/bin/redis-server /usr/local/bin/redis-cli /usr/local/bin/redis-check-rdb /usr/local/bin/
 COPY --from=production-dependencies --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
@@ -30,6 +34,9 @@ CMD ["node", "dist/src/operations/backup-cli.js", "agent"]
 FROM node:22-alpine AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
+# Drop npm/corepack so CVE-laden node-tar never ships in the scanned application image.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+  /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 
 COPY --from=production-dependencies --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
