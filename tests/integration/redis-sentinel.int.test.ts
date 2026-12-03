@@ -42,7 +42,9 @@ describe('Sentinel resolution without external Sentinel infrastructure', () => {
         sockets.delete(socket);
       });
       let buffer: Buffer = Buffer.alloc(0);
-      socket.on('data', (data) => {
+      socket.on('data', (chunk) => {
+        // Socket "data" is typed as string | NonSharedBuffer; keep a Buffer stream for RESP parsing.
+        const data = typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
         buffer = Buffer.concat([buffer, data]);
         let parsed = readCommand(buffer);
         while (parsed) {
