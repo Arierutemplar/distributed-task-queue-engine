@@ -126,6 +126,7 @@ export class RedisCircuitBreaker {
         throw new AggregateError(
           [error, coordinationError],
           'Billing and circuit coordination failed',
+          { cause: coordinationError },
         );
       }
       throw error;

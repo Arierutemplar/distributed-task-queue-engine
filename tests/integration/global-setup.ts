@@ -22,6 +22,7 @@ export default async function setup(): Promise<() => Promise<void>> {
     throw new Error(
       `Integration tests need a disposable Redis at ${describeUrl(TEST_REDIS_URL)} (${reason}).\n` +
         'Start one with "npm run redis:test:up" or set TEST_REDIS_URL.',
+      { cause: error },
     );
   }
 
