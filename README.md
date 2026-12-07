@@ -277,9 +277,46 @@ To run the same pipeline locally, use `npm run redis:test:up` followed by `npm r
 
 Requirements: Node.js 22 for the host toolchain, and Docker Engine with Compose v2 for the stack. The Dockerfile builds on `node:22-alpine` in four stages: full install, `tsc`, production `npm ci --omit=dev`, then a runtime image that runs as `node` with `node dist/src/index.js` and a `HEALTHCHECK` on `/health/ready`.
 
+### Quick start (clone and verify)
+
+`.env.example` ships local-development defaults for Redis auth, Basic admin login, and a demo API key so a fresh clone can reach Bull Board without inventing secrets first. Change them before any non-local use.
+
+```bash
+git clone https://github.com/<you>/distributed-task-queue-engine.git
+cd distributed-task-queue-engine
+cp .env.example .env
+```
+
+**Option A — host process (Redis in Docker, app via `npm run dev`):**
+
+```bash
+docker compose up -d redis
+npm install
+npm run dev
+```
+
+**Option B — full Docker Compose stack:**
+
+```bash
+docker compose up --build
+```
+
+Open the Bull Dashboard at [http://localhost:3000/admin/queues](http://localhost:3000/admin/queues) with local Basic credentials `admin` / `arierutemplar`.
+
+Enqueue a valid `tasks` job (the worker re-validates with the same Zod schema as the API):
+
+```bash
+curl -i -X POST http://localhost:3000/api/v1/tasks/process \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: local-dev-api-key-0123456789abcdef" \
+  -d "{\"type\":\"SEND_NOTIFICATION\",\"recipient\":\"admin@example.com\",\"subject\":\"Queue check\",\"message\":\"Hello from a fresh clone.\"}"
+```
+
+Valid `type` values are `PROCESS_DOCUMENT` (`documentId`, `content`), `SEND_NOTIFICATION` (`recipient`, `subject`, `message`), and `PROCESS_INVOICE` (`customerId`, `amount`, `currency`, `taxId`, `items`). Job names outside that union fail once as `UnrecoverableError`.
+
 ### Docker Compose
 
-Copy `.env.example` to `.env` and set at least `REDIS_PASSWORD`, `API_KEYS`, and `ADMIN_PASSWORD`. Compose requires the Redis server password; the production app validates API keys after env/Vault loading. Generate each value with:
+Copy `.env.example` to `.env`. The example already sets local-dev `REDIS_PASSWORD`, `API_KEYS`, and `ADMIN_PASSWORD` so Compose and `/admin/queues` work out of the box; replace them before non-local use. Generate replacements with:
 
 ```bash
 node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
@@ -358,21 +395,21 @@ npm run build && npm start
 
 The process validates configuration, pings Redis, starts the worker (unless `PROCESS_ROLE=api`), then listens.
 
-Submit a document and read its status (omit `X-API-Key` only when `API_KEYS` is unset in development):
+Submit a document and read its status (use the local-dev key from `.env.example`, or omit `X-API-Key` only when `API_KEYS` is unset in development):
 
 ```bash
 curl -i -X POST http://localhost:3000/api/v1/tasks/process \
   -H "Content-Type: application/json" \
-  -H "X-API-Key: <one of API_KEYS>" \
+  -H "X-API-Key: local-dev-api-key-0123456789abcdef" \
   -H "Idempotency-Key: document-42-v1" \
   -d "{\"type\":\"PROCESS_DOCUMENT\",\"documentId\":\"document-42\",\"content\":\"A valid document body.\"}"
 
-curl -s -H "X-API-Key: <one of API_KEYS>" http://localhost:3000/api/v1/tasks/<taskId>
+curl -s -H "X-API-Key: local-dev-api-key-0123456789abcdef" http://localhost:3000/api/v1/tasks/<taskId>
 ```
 
 Expect `202` with `taskId`, `taskType`, `status: "accepted"`, `acceptedAt`, and a `Location` header. Repeating the first request returns the same `taskId` with `Idempotent-Replayed: true`. An invoice body uses `customerId`, a positive `amount`, `currency`, `taxId`, and a non-empty `items` array of `description`, positive integer `quantity`, and positive `unitPrice`. A notification body uses `recipient` (email), `subject`, and `message`.
 
-Open `http://localhost:3000/admin/queues` with the admin credentials to see both queues. Put it behind TLS before exposing it beyond localhost; Basic auth sends the password on every request.
+Open [http://localhost:3000/admin/queues](http://localhost:3000/admin/queues) with local defaults `admin` / `arierutemplar` to see both queues. Put it behind TLS before exposing it beyond localhost; Basic auth sends the password on every request.
 
 ### Optional Keycloak OIDC / SSO and RBAC
 
